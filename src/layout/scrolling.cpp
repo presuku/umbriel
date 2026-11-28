@@ -273,6 +273,12 @@ namespace umbriel {
       return viewportFill(column, layout).has_value();
     }
 
+    // A fullscreen view covers the whole output, including the layer-shell exclusive zones.
+    bool columnFillsOutput(const Column& column, const Layout& layout) {
+      const auto fill = viewportFill(column, layout);
+      return fill.has_value() && fill->fullscreen;
+    }
+
     // Reserve each part of the column that extends beyond the tiled area, so adjacent columns keep their gap.
     // An edge-maximized view covers the struts; a fullscreen view also covers the layer-shell exclusive zones.
     // The view draws no border, so its border share of the gap is dropped.
@@ -294,6 +300,38 @@ namespace umbriel {
       return vertical
           ? ColumnBleed{.before = struts.top + insets.top - border, .after = struts.bottom + insets.bottom - border}
           : ColumnBleed{.before = struts.left + insets.left - border, .after = struts.right + insets.right - border};
+    }
+
+    // When a column's boundary sits against a layer-shell exclusive zone (bar/panel), widen the gap on that side by
+    // the bar's extent so the neighboring column clears the bar instead of sitting behind it, while wide columns
+    // spanning past the bar stay unshifted.
+    int barGapShift(
+        int rawStart, int rawSize, int tiledStart, int tiledExtent, int edgePad, int gap, int barBefore, int barAfter
+    ) {
+      if (barBefore > 0) {
+        const int threshold = tiledStart + edgePad - gap;
+        const int rawEnd = rawStart + rawSize;
+        if (rawEnd <= threshold) {
+          return -barBefore;
+        }
+        const int fadeEnd = threshold + barBefore + gap;
+        if (rawEnd < fadeEnd) {
+          const double t = static_cast<double>(fadeEnd - rawEnd) / static_cast<double>(fadeEnd - threshold);
+          return -static_cast<int>(std::lround(t * barBefore));
+        }
+      }
+      if (barAfter > 0) {
+        const int threshold = tiledStart + tiledExtent - edgePad + gap;
+        if (rawStart >= threshold) {
+          return barAfter;
+        }
+        const int fadeStart = threshold - barAfter - gap;
+        if (rawStart > fadeStart) {
+          const double t = static_cast<double>(rawStart - fadeStart) / static_cast<double>(threshold - fadeStart);
+          return static_cast<int>(std::lround(t * barAfter));
+        }
+      }
+      return 0;
     }
 
   } // namespace
@@ -1334,8 +1372,21 @@ namespace umbriel {
         continue;
       }
       ensureWeightCount(column);
-      const int primary =
+      const int rawPrimary =
           (v ? usable.y : usable.x) + edgePad + runningColumnX - static_cast<int>(std::lround(m_scroll));
+      const int barBefore = v ? m_exclusiveInsets.top : m_exclusiveInsets.left;
+      const int barAfter = v ? m_exclusiveInsets.bottom : m_exclusiveInsets.right;
+      const bool nextIsFullscreen =
+          columnIndex + 1 < m_columns.size() && columnFillsOutput(m_columns[columnIndex + 1], *this);
+      const bool prevIsFullscreen = columnIndex > 0 && columnFillsOutput(m_columns[columnIndex - 1], *this);
+      const int rawShift = columnFillsViewport(column, *this)
+          ? 0
+          : barGapShift(
+                rawPrimary, primarySize, v ? usable.y : usable.x, v ? usable.height : usable.width, edgePad, gap,
+                nextIsFullscreen ? 0 : barBefore, prevIsFullscreen ? 0 : barAfter
+            );
+      const int shift = static_cast<int>(std::lround(rawShift * m_barGapScale));
+      const int primary = rawPrimary + shift;
       runningColumnX += primarySize + gap + bleed.after;
       // Rows stack as units: a window standing alone, or a tab group whose tabs all take the group's one share.
       const int rowCount = static_cast<int>(column.tabs.unitCount(column.views.size()));

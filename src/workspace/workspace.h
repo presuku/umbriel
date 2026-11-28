@@ -354,6 +354,9 @@ namespace umbriel {
     // only fit: the removal itself is what judges the pair.
     void noteRemovalOfFocusedColumn(int columnIndex);
     void snapAcrossViewportFill(const View* view);
+    LayoutStruts exclusiveInsets() const;
+    void syncScrollingExclusiveInsets();
+    void setBarGapScale(double scale);
     double scrollFractionToReveal(const View* view) const;
     void applyVisibility();
     void beginSwitchTransition();
