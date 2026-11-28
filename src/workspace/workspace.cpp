@@ -2871,6 +2871,44 @@ namespace umbriel {
     return true;
   }
 
+  View* Workspace::moveColumnToLastKeepingPosition(View* view) {
+    if (view == nullptr) {
+      return nullptr;
+    }
+    const int current = m_layout->columnOf(view);
+    const int last = static_cast<int>(m_layout->columns().size()) - 1;
+    if (current < 0 || current >= last) {
+      return nullptr;
+    }
+    m_layout->moveColumn(current, last);
+    markArrange();
+    const Column& replacementCol = m_layout->columns()[static_cast<size_t>(current)];
+    const auto eligible = [view](View* candidate) {
+      return candidate != nullptr
+          && candidate != view
+          && candidate->mapped()
+          && !candidate->minimized()
+          && candidate->inputDelegate()->acceptsKeyboardFocus();
+    };
+    if (m_group != nullptr) {
+      for (const auto& entry : m_group->server()->registry().placementRoots()) {
+        if (m_layout->columnOf(entry.get()) != current) {
+          continue;
+        }
+        View* candidate = unitEntry(replacementCol, static_cast<size_t>(m_layout->rowOf(entry.get())));
+        if (eligible(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    for (size_t row = 0; row < replacementCol.views.size(); row = replacementCol.tabs.unitEnd(row)) {
+      if (View* candidate = unitEntry(replacementCol, row); eligible(candidate)) {
+        return candidate;
+      }
+    }
+    return nullptr;
+  }
+
   std::optional<std::array<int, 2>> Workspace::focusedFloatingAxis(bool width) const {
     View* view = m_focusedView;
     return view != nullptr ? view->floatingAxisBasis(width) : std::nullopt;

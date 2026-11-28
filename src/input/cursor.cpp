@@ -20,6 +20,7 @@
 // clang-format off
 #include <algorithm>
 #include <cmath>
+#include <linux/input-event-codes.h>
 #include "wlr.h"
 // clang-format on
 #include "workspace/workspace.h"
@@ -1424,7 +1425,9 @@ namespace umbriel {
     if (frameView != nullptr) {
       frameView->ssdFrame()->setHovered(frameHit->part);
     }
-    if (m_ssdButtonPress.view != nullptr && m_ssdButtonPress.view->ssdFrame() != nullptr) {
+    if (m_ssdButtonPress.view != nullptr
+        && m_ssdButtonPress.button == BTN_LEFT
+        && m_ssdButtonPress.view->ssdFrame() != nullptr) {
       m_ssdButtonPress.view->ssdFrame()->setPressed(
           frameHit && frameView == m_ssdButtonPress.view && frameHit->part == m_ssdButtonPress.part
               ? m_ssdButtonPress.part

@@ -350,10 +350,16 @@ namespace umbriel {
     // Only a mapped, unattached floating window on a workspace can be minimized; tiled, pinned, and scratchpad
     // windows cannot.
     bool minimizable() const;
+    // True when a tiled window is in a scrolling workspace and its title bar minimize/middle-click moves it to the end.
+    bool titleBarMoveToLastEnabled() const;
+    // True when the title bar should offer the minimize button (minimizable floats or scrolling-layout tiles).
+    bool titleBarMinimizeEnabled() const;
     // Hide or show without checking eligibility. Hiding the focused window hands focus to a replacement.
     void setMinimized(bool minimized);
     // Minimize when eligible and not fullscreen or grabbed. True when the window is minimized afterwards.
     bool requestMinimize();
+    // Minimize a floating window or move a scrolling tiled column to the rightmost position without scrolling.
+    bool minimizeOrMoveScrollingToLast();
     // Orders minimized windows by when they were hidden; larger is more recent.
     uint64_t minimizeSerial() const { return m_minimizeSerial; }
     // A tile under the workspace's covering tile in Dwindle or Master. It stays drawn underneath, but IPC reports it

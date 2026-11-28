@@ -529,6 +529,7 @@ namespace umbriel {
     struct SsdButtonPress {
       View* view = nullptr;
       SsdFramePart part = SsdFramePart::None;
+      uint32_t button = 0;
     } m_ssdButtonPress;
     View* m_ssdHoverView = nullptr;
     std::vector<std::unique_ptr<TabletToolState>> m_tools;

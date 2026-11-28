@@ -268,7 +268,7 @@ namespace umbriel {
     // xdg-shell only ever asks to minimize; X11 WM_CHANGE_STATE can also ask for NormalState.
     const bool minimize = m_xsurface == nullptr || static_cast<wlr_xwayland_minimize_event*>(data)->minimize;
     if (minimize) {
-      requestMinimize();
+      minimizeOrMoveScrollingToLast();
     } else {
       setMinimized(false);
     }
@@ -277,6 +277,18 @@ namespace umbriel {
   bool View::minimizable() const {
     return m_mapped && m_attachedTo == nullptr && !m_tiled && !m_pinned && !m_inScratchpad && m_workspace != nullptr;
   }
+
+  bool View::titleBarMoveToLastEnabled() const {
+    return m_mapped
+        && m_attachedTo == nullptr
+        && m_tiled
+        && !m_pinned
+        && !m_inScratchpad
+        && m_workspace != nullptr
+        && m_workspace->scrollingLayout() != nullptr;
+  }
+
+  bool View::titleBarMinimizeEnabled() const { return minimizable() || titleBarMoveToLastEnabled(); }
 
   bool View::requestMinimize() {
     if (m_minimized) {
@@ -291,6 +303,34 @@ namespace umbriel {
     }
     setMinimized(true);
     return true;
+  }
+
+  bool View::minimizeOrMoveScrollingToLast() {
+    if (minimizable()) {
+      return requestMinimize();
+    }
+    if (!titleBarMoveToLastEnabled()
+        || scheduledFullscreen()
+        || currentFullscreen()
+        || m_server->cursor()->isDraggingView(this)
+        || m_server->cursor()->isResizingView(this)) {
+      return false;
+    }
+    Workspace* workspace = m_workspace;
+    if (workspace == nullptr) {
+      return false;
+    }
+    if (View* replacement = workspace->moveColumnToLastKeepingPosition(this)) {
+      if (workspace->active() && !m_server->sessionLocked()) {
+        m_server->focusView(replacement, FocusReason::Gesture);
+      } else {
+        workspace->setFocusedView(replacement);
+      }
+      m_server->cursor()->invalidateHoverFocus();
+      m_server->cursor()->refocusAfterSceneChange();
+      return true;
+    }
+    return false;
   }
 
   void View::setMinimized(bool minimized) {
@@ -363,8 +403,9 @@ namespace umbriel {
       return;
     }
     const uint32_t caps = m_toplevel->scheduled.wm_capabilities;
-    const uint32_t wanted =
-        eligible ? caps | WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE : caps & ~WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE;
+    const bool advertiseMinimize = titleBarMinimizeEnabled();
+    const uint32_t wanted = advertiseMinimize ? caps | WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE
+                                              : caps & ~WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE;
     if (wanted != caps) {
       wlr_xdg_toplevel_set_wm_capabilities(m_toplevel, wanted);
     }

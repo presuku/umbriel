@@ -293,6 +293,8 @@ namespace umbriel {
     bool moveFocusedColumn(int direction);
     bool moveFocusedColumnFirst();
     bool moveFocusedColumnLast();
+    // Move `view`'s column to the end without scrolling, returning the focusable view now in that slot.
+    View* moveColumnToLastKeepingPosition(View* view);
     bool consumeFocused(int direction);
     // Pulls the window the neighboring column shows into the focused window's column, leaving focus alone.
     bool consumeFromFocused(int direction);
