@@ -79,6 +79,8 @@ namespace umbriel {
     double scrollAmountToEnsureVisible(int columnIndex, int viewportPrimary) const;
     void setExclusiveInsets(const LayoutStruts& insets) { m_exclusiveInsets = insets; }
     const LayoutStruts& exclusiveInsets() const { return m_exclusiveInsets; }
+    void setBarGapScale(double scale) { m_barGapScale = std::clamp(scale, 0.0, 1.0); }
+    double barGapScale() const { return m_barGapScale; }
     void arrange(const wlr_box& usable) override;
     wlr_box targetBox(const View* view) const override;
     InitialSize initialSize(
@@ -185,6 +187,7 @@ namespace umbriel {
     int m_removedFocusedColumn = -1;
     int m_lastViewportPrimary = 0;
     LayoutStruts m_exclusiveInsets{};
+    double m_barGapScale = 1.0;
     const LayoutSnapshot* m_pendingViewportSnapshot = nullptr;
     View* m_pendingViewportAnchor = nullptr;
     double m_pendingViewportCenterFraction = 0.5;

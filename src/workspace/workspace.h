@@ -269,6 +269,7 @@ namespace umbriel {
     void snapVisible(const View* view);
     LayoutStruts exclusiveInsets() const;
     void syncScrollingExclusiveInsets();
+    void setBarGapScale(double scale);
     double scrollFractionToReveal(const View* view) const;
     void applyVisibility();
     void beginSwitchTransition();
