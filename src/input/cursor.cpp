@@ -1763,10 +1763,12 @@ namespace umbriel {
         return;
       }
     }
-    if (state == WL_POINTER_BUTTON_STATE_RELEASED && button == BTN_LEFT && m_ssdButtonPress.view != nullptr) {
+    if (state == WL_POINTER_BUTTON_STATE_RELEASED
+        && m_ssdButtonPress.view != nullptr
+        && button == m_ssdButtonPress.button) {
       const SsdButtonPress press = m_ssdButtonPress;
       m_ssdButtonPress = {};
-      if (press.view->ssdFrame() != nullptr) {
+      if (press.button == BTN_LEFT && press.view->ssdFrame() != nullptr) {
         press.view->ssdFrame()->setPressed(SsdFramePart::None);
       }
       const auto hit = m_server->ssdFrameAt(m_cursor->x, m_cursor->y);
@@ -1775,14 +1777,25 @@ namespace umbriel {
           && hit->part == press.part
           && m_server->exclusiveKeyboardLayer() == nullptr
           && !press.view->blocked()) {
-        if (press.part == SsdFramePart::Close) {
+        if (press.button == BTN_LEFT && press.part == SsdFramePart::Close) {
           press.view->requestClose();
-        } else if (press.part == SsdFramePart::Maximize && press.view->ssdFrame()->maximizeEnabled()) {
+        } else if (
+            press.button == BTN_LEFT
+            && press.part == SsdFramePart::Maximize
+            && press.view->ssdFrame()->maximizeEnabled()
+        ) {
           const bool maximized =
               press.view->maximizedToEdges() || press.view->scheduledMaximized() || press.view->floatingMaximized();
           press.view->setMaximizedLikeClientRequest(!maximized);
-        } else if (press.part == SsdFramePart::Minimize) {
-          press.view->requestMinimize();
+        } else if (
+            (press.button == BTN_LEFT && press.part == SsdFramePart::Minimize)
+            || (press.button == BTN_MIDDLE && press.part == SsdFramePart::TitleBar)
+        ) {
+          if (press.view->minimizable()) {
+            press.view->requestMinimize();
+          } else if (press.view->titleBarMoveToLastEnabled()) {
+            moveScrollingViewToLast(press.view);
+          }
         }
       }
     }
@@ -1977,8 +1990,11 @@ namespace umbriel {
                 || (hit->part == SsdFramePart::Maximize && target->ssdFrame()->maximizeEnabled()))
         ) {
           m_server->focusView(target, FocusReason::PointerPress);
-          m_ssdButtonPress = {target, hit->part};
+          m_ssdButtonPress = {target, hit->part, button};
           target->ssdFrame()->setPressed(hit->part);
+        } else if (button == BTN_MIDDLE && !target->blocked() && hit->part == SsdFramePart::TitleBar) {
+          m_server->focusView(target, FocusReason::PointerPress);
+          m_ssdButtonPress = {target, hit->part, button};
         }
         m_swallowedButtons.push_back(button);
         return;
@@ -2561,7 +2577,9 @@ namespace umbriel {
     if (frameView != nullptr) {
       frameView->ssdFrame()->setHovered(frameHit->part);
     }
-    if (m_ssdButtonPress.view != nullptr && m_ssdButtonPress.view->ssdFrame() != nullptr) {
+    if (m_ssdButtonPress.view != nullptr
+        && m_ssdButtonPress.button == BTN_LEFT
+        && m_ssdButtonPress.view->ssdFrame() != nullptr) {
       m_ssdButtonPress.view->ssdFrame()->setPressed(
           frameHit && frameView == m_ssdButtonPress.view && frameHit->part == m_ssdButtonPress.part
               ? m_ssdButtonPress.part
@@ -3550,6 +3568,21 @@ namespace umbriel {
       return 0;
     }
     return workspace->layout().sanitizeResizeEdges(view, resizeEdgesForPoint(reachable, x, y));
+  }
+
+  void Cursor::moveScrollingViewToLast(View* view) {
+    if (view == nullptr || !view->titleBarMoveToLastEnabled()) {
+      return;
+    }
+    Workspace* workspace = view->workspace();
+    if (workspace == nullptr) {
+      return;
+    }
+    if (View* replacement = workspace->moveColumnToLastKeepingPosition(view)) {
+      m_server->focusView(replacement, FocusReason::Gesture);
+      invalidateHoverFocus();
+      refocusAfterSceneChange();
+    }
   }
 
   void Cursor::forgetView(const View* view) {

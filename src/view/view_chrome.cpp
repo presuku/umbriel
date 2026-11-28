@@ -144,7 +144,7 @@ namespace umbriel {
     }
     const std::vector<TitleBarButton>& configured =
         m_titleBarButtons ? *m_titleBarButtons : config().appearance.titleBar.buttons;
-    const bool canMinimize = minimizable();
+    const bool canMinimize = titleBarMinimizeEnabled();
     std::array<TitleBarButton, kTitleBarButtonCount> shown{};
     size_t count = 0;
     for (const TitleBarButton button : configured) {

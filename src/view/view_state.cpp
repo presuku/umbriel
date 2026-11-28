@@ -265,6 +265,18 @@ namespace umbriel {
     return m_mapped && m_attachedTo == nullptr && !m_tiled && !m_pinned && !m_inScratchpad && m_workspace != nullptr;
   }
 
+  bool View::titleBarMoveToLastEnabled() const {
+    return m_mapped
+        && m_attachedTo == nullptr
+        && m_tiled
+        && !m_pinned
+        && !m_inScratchpad
+        && m_workspace != nullptr
+        && m_workspace->scrollingLayout() != nullptr;
+  }
+
+  bool View::titleBarMinimizeEnabled() const { return minimizable() || titleBarMoveToLastEnabled(); }
+
   bool View::requestMinimize() {
     if (m_minimized) {
       return true;

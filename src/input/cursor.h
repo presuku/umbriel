@@ -437,6 +437,7 @@ namespace umbriel {
     TabletToolState* toolState(wlr_tablet_tool* tool);
     void setToolEmulating(TabletToolState* state, bool emulating);
     void processTabletMotion(uint32_t timeMsec, double oldX, double oldY, TabletToolState* state, wlr_tablet* tablet);
+    void moveScrollingViewToLast(View* view);
 
     Server* m_server = nullptr;
     wlr_cursor* m_cursor = nullptr;
@@ -486,6 +487,7 @@ namespace umbriel {
     struct SsdButtonPress {
       View* view = nullptr;
       SsdFramePart part = SsdFramePart::None;
+      uint32_t button = 0;
     } m_ssdButtonPress;
     View* m_ssdHoverView = nullptr;
     std::vector<std::unique_ptr<TabletToolState>> m_tools;
