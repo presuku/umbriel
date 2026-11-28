@@ -1159,6 +1159,30 @@ namespace umbriel {
     markArrange(animate);
   }
 
+  LayoutStruts Workspace::exclusiveInsets() const {
+    if (m_group == nullptr || m_group->output() == nullptr) {
+      return {};
+    }
+    const Output* output = m_group->output();
+    const wlr_box full = output->layoutBox();
+    const wlr_box usable = usableArea();
+    if (full.width <= 0 || full.height <= 0 || usable.width <= 0 || usable.height <= 0) {
+      return {};
+    }
+    return LayoutStruts{
+        .left = std::max(0, usable.x - full.x),
+        .right = std::max(0, (full.x + full.width) - (usable.x + usable.width)),
+        .top = std::max(0, usable.y - full.y),
+        .bottom = std::max(0, (full.y + full.height) - (usable.y + usable.height)),
+    };
+  }
+
+  void Workspace::syncScrollingExclusiveInsets() {
+    if (ScrollingLayout* scrolling = scrollingLayout()) {
+      scrolling->setExclusiveInsets(exclusiveInsets());
+    }
+  }
+
   int Workspace::scrollViewportExtent() const {
     const wlr_box usable = tiledArea();
     const int extent = scrollingVertical() ? usable.height : usable.width;
@@ -1186,6 +1210,7 @@ namespace umbriel {
   void Workspace::detachFromLayout(View* view) {
     // Release the column-wide effect while the window still owns its column.
     view->releaseColumnWideAloneEffect();
+    syncScrollingExclusiveInsets();
     ScrollingLayout* scrolling = scrollingLayout();
     // Measured before the removal, because it depends on where the column is.
     const double shift = scrolling != nullptr
@@ -1475,6 +1500,7 @@ namespace umbriel {
       wlr_scene_tree_set_clip(m_tree, &clip);
     }
 
+    syncScrollingExclusiveInsets();
     m_layout->arrange(applyLayoutStruts(usable, m_layoutConfig.struts));
     // Tab visibility follows the layout on hidden workspaces too, so a workspace always comes back showing the right
     // tabs.
@@ -3259,6 +3285,7 @@ namespace umbriel {
   }
 
   void Workspace::snapAcrossViewportFill(const View* view) {
+    syncScrollingExclusiveInsets();
     ScrollingLayout* scrolling = scrollingLayout();
     if (scrolling == nullptr || m_group == nullptr || m_group->output() == nullptr) {
       return;

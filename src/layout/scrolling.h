@@ -87,6 +87,8 @@ namespace umbriel {
     // Snaps a column entering or leaving a viewport-filling state, putting the strip back where it rested before.
     void snapAcrossViewportFill(int columnIndex, int viewportPrimary);
     double scrollAmountToEnsureVisible(int columnIndex, int viewportPrimary) const;
+    void setExclusiveInsets(const LayoutStruts& insets) { m_exclusiveInsets = insets; }
+    const LayoutStruts& exclusiveInsets() const { return m_exclusiveInsets; }
     void arrange(const wlr_box& usable) override;
     wlr_box targetBox(const View* view) const override;
     InitialSize initialSize(
@@ -195,6 +197,7 @@ namespace umbriel {
     // Column the pending removal took, kept to tell which side the survivor inherits.
     int m_removedFocusedColumn = -1;
     int m_lastViewportPrimary = 0;
+    LayoutStruts m_exclusiveInsets{};
     const LayoutSnapshot* m_pendingViewportSnapshot = nullptr;
     View* m_pendingViewportAnchor = nullptr;
     double m_pendingViewportCenterFraction = 0.5;

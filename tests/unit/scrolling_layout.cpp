@@ -828,6 +828,47 @@ UMBRIEL_TEST(aFillingColumnInAVerticalStripReservesTheTopAndBottomStruts) {
   CHECK_EQ(fixture.layout.columnX(1, kVerticalViewport), 31 + filling + fixture.config.totalGap + 41);
 }
 
+UMBRIEL_TEST(aFullscreenColumnReservesExclusiveInsetsWhileMaximizedToEdgesDoesNot) {
+  Fixture fixture;
+  fixture.config.struts = {.left = 17, .right = 23};
+  fixture.layout.setExclusiveInsets({.left = 48, .right = 32});
+  fixture.addColumns(3);
+  CHECK(fixture.layout.setWidthFraction(0, 0.5));
+  CHECK(fixture.layout.setWidthFraction(2, 0.5));
+  const int filling = kViewport + 2 * fixture.config.edgePad;
+
+  // Maximized-to-edges is presented against usableArea, so it reserves only struts.
+  fixture.layout.setConstraints([](const View* view) {
+    return LayoutConstraints{.maximizedToEdges = view == stub(1)};
+  });
+  const int col0Width = fixture.layout.columnWidth(0, kViewport);
+  const int maxCol1X = col0Width + fixture.config.totalGap + 17;
+  CHECK_EQ(fixture.layout.columnX(1, kViewport), maxCol1X);
+  CHECK_EQ(fixture.layout.columnX(2, kViewport), maxCol1X + filling + fixture.config.totalGap + 23);
+
+  // Fullscreen is presented against the full output, so it reserves struts plus exclusive zones.
+  fixture.layout.setConstraints([](const View* view) { return LayoutConstraints{.fullscreen = view == stub(1)}; });
+  const int fullCol1X = col0Width + fixture.config.totalGap + 17 + 48;
+  CHECK_EQ(fixture.layout.columnX(1, kViewport), fullCol1X);
+  CHECK_EQ(fixture.layout.columnX(2, kViewport), fullCol1X + filling + fixture.config.totalGap + 23 + 32);
+
+  // When snapped to the fullscreen column, neighbors sit one gap outside the output box with no overlap.
+  const wlr_box usable{
+      .x = 48,
+      .y = 0,
+      .width = kUsable.width,
+      .height = kUsable.height,
+  };
+  const int struttedViewport = kViewport - fixture.config.struts.left - fixture.config.struts.right;
+  const int outputWidth = 48 + usable.width + 32;
+  fixture.layout.snapVisible(1, struttedViewport);
+  fixture.layout.arrange(applyLayoutStruts(usable, fixture.config.struts));
+  const wlr_box leftBox = fixture.layout.targetBox(stub(0));
+  const wlr_box rightBox = fixture.layout.targetBox(stub(2));
+  CHECK_EQ(leftBox.x + leftBox.width, -fixture.config.totalGap);
+  CHECK_EQ(rightBox.x, outputWidth + fixture.config.totalGap);
+}
+
 UMBRIEL_TEST(preservedFullWidthSurvivesEdgeMaximizeToggle) {
   Fixture fixture;
   fixture.addColumns(1);
