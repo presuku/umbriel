@@ -197,39 +197,55 @@ namespace umbriel {
     }
 
     // A hidden tab does not count: its group keeps its own width while another tab shows.
-    bool columnFillsViewport(const Column& column, const Layout& layout) {
+    enum class ColumnFill { None, Usable, Output };
+
+    ColumnFill columnFill(const Column& column, const Layout& layout) {
+      ColumnFill fill = ColumnFill::None;
       for (size_t row = 0; row < column.views.size(); ++row) {
         const View* view = column.views[row];
         if (view == nullptr || column.tabs.hidden(row)) {
           continue;
         }
         const LayoutConstraints constraints = layout.constraintsFor(view);
-        if (constraints.fullscreen || constraints.maximizedToEdges) {
-          return true;
+        if (constraints.fullscreen) {
+          return ColumnFill::Output;
+        }
+        if (constraints.maximizedToEdges) {
+          fill = ColumnFill::Usable;
         }
       }
-      return false;
+      return fill;
     }
 
-    // Fullscreen and maximize-to-edges views are presented against the wider
-    // usable area, so they bleed one strut past each end of the strut-inset
-    // strip. The strip reserves that overhang, otherwise the neighboring column
-    // lands underneath the window. Fullscreen is presented against the whole
-    // output, so only its strut share is reserved and it still bleeds over a
-    // layer-shell exclusive zone.
+    bool columnFillsViewport(const Column& column, const Layout& layout) {
+      return columnFill(column, layout) != ColumnFill::None;
+    }
+
+    // Fullscreen and maximize-to-edges views are presented against wider areas
+    // than the strut-inset strip, so they bleed past each end of their column.
+    // The strip reserves that overhang so neighboring columns do not land
+    // underneath the window: maximize-to-edges bleeds over layout struts, and
+    // fullscreen bleeds over both layout struts and layer-shell exclusive zones.
     struct ColumnBleed {
       int before = 0;
       int after = 0;
     };
 
-    ColumnBleed columnBleed(const Column& column, const Layout& layout) {
-      if (!columnFillsViewport(column, layout)) {
+    ColumnBleed columnBleed(const Column& column, const ScrollingLayout& layout) {
+      const ColumnFill fill = columnFill(column, layout);
+      if (fill == ColumnFill::None) {
         return {};
       }
       const LayoutStruts& struts = layout.layoutConfig()->struts;
+      const LayoutStruts& exclusive = layout.exclusiveInsets();
       const bool vertical = layout.layoutConfig()->scrolling.direction == ScrollingDirection::Vertical;
-      return vertical ? ColumnBleed{.before = struts.top, .after = struts.bottom}
-                      : ColumnBleed{.before = struts.left, .after = struts.right};
+      ColumnBleed bleed = vertical ? ColumnBleed{.before = struts.top, .after = struts.bottom}
+                                   : ColumnBleed{.before = struts.left, .after = struts.right};
+      if (fill == ColumnFill::Output) {
+        bleed.before += vertical ? exclusive.top : exclusive.left;
+        bleed.after += vertical ? exclusive.bottom : exclusive.right;
+      }
+      return bleed;
     }
 
   } // namespace
