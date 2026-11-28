@@ -72,7 +72,7 @@ namespace umbriel {
     if (pressed && isPassthrough() && pressMouseBind(source, button)) {
       return;
     }
-    if (!pressed && button == BTN_LEFT && m_ssdButtonPress.view != nullptr) {
+    if (!pressed && m_ssdButtonPress.view != nullptr && button == m_ssdButtonPress.button) {
       releaseSsdButton();
     }
     if (!pressed && std::erase(m_swallowedButtons, button) > 0) {
@@ -233,7 +233,7 @@ namespace umbriel {
   void Cursor::releaseSsdButton() {
     const SsdButtonPress press = m_ssdButtonPress;
     m_ssdButtonPress = {};
-    if (press.view->ssdFrame() != nullptr) {
+    if (press.button == BTN_LEFT && press.view->ssdFrame() != nullptr) {
       press.view->ssdFrame()->setPressed(SsdFramePart::None);
     }
     const auto hit = m_server->ssdFrameAt(m_cursor->x, m_cursor->y);
@@ -242,14 +242,19 @@ namespace umbriel {
         && hit->part == press.part
         && m_server->exclusiveKeyboardLayer() == nullptr
         && !press.view->blocked()) {
-      if (press.part == SsdFramePart::Close) {
+      if (press.button == BTN_LEFT && press.part == SsdFramePart::Close) {
         press.view->requestClose();
-      } else if (press.part == SsdFramePart::Maximize && press.view->ssdFrame()->maximizeEnabled()) {
+      } else if (
+          press.button == BTN_LEFT && press.part == SsdFramePart::Maximize && press.view->ssdFrame()->maximizeEnabled()
+      ) {
         const bool maximized =
             press.view->maximizedToEdges() || press.view->scheduledMaximized() || press.view->floatingMaximized();
         press.view->setMaximizedLikeClientRequest(!maximized);
-      } else if (press.part == SsdFramePart::Minimize) {
-        press.view->requestMinimize();
+      } else if (
+          (press.button == BTN_LEFT && press.part == SsdFramePart::Minimize)
+          || (press.button == BTN_MIDDLE && press.part == SsdFramePart::TitleBar)
+      ) {
+        press.view->minimizeOrMoveScrollingToLast();
       }
     }
   }
@@ -407,8 +412,11 @@ namespace umbriel {
             || (hit->part == SsdFramePart::Maximize && target->ssdFrame()->maximizeEnabled()))
     ) {
       m_server->focusView(target, FocusReason::PointerPress);
-      m_ssdButtonPress = {target, hit->part};
+      m_ssdButtonPress = {target, hit->part, button};
       target->ssdFrame()->setPressed(hit->part);
+    } else if (button == BTN_MIDDLE && !target->blocked() && hit->part == SsdFramePart::TitleBar) {
+      m_server->focusView(target, FocusReason::PointerPress);
+      m_ssdButtonPress = {target, hit->part, button};
     }
     m_swallowedButtons.push_back(button);
     return true;

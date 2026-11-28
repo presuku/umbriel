@@ -36,14 +36,18 @@ expect_block() {
 
 LOG_WM_CAPABILITIES=1 "$CLIENT" wm-capabilities > "$CLIENT_LOG" 2>&1 &
 
-# The default layout tiles the window: no minimize.
+# The default scrolling layout offers minimize while tiled; dwindle withdraws it when tiled.
 expect_block 1 false
 await_lines "$CLIENT_LOG" 'mapped$' 1
-
-"$UMBRIEL" msg window-toggle-floating > /dev/null
 expect_block 2 true
 
-"$UMBRIEL" msg window-toggle-floating > /dev/null
+"$UMBRIEL" msg workspace-set-layout dwindle > /dev/null
 expect_block 3 false
 
-echo "minimize is offered while the window floats and withdrawn when it tiles again"
+"$UMBRIEL" msg window-toggle-floating > /dev/null
+expect_block 4 true
+
+"$UMBRIEL" msg window-toggle-floating > /dev/null
+expect_block 5 false
+
+echo "minimize is offered while floating or scrolling-tiled and withdrawn when tiled in dwindle"

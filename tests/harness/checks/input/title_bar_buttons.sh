@@ -103,10 +103,16 @@ wait_field minimized false
 sed -i 's/^corner_radius = 50$/corner_radius = 0/' "$UMBRIEL_CONFIG"
 "$UMBRIEL" msg config-reload > /dev/null
 
-# A tiled window cannot minimize, so its bar has no minimize button.
+# A tiled window in scrolling layout keeps the minimize button; dwindle omits it.
 "$UMBRIEL" msg window-toggle-floating > /dev/null
 wait_field floating false
+expect_slots 14=green 36=yellow 58=blue
+
+"$UMBRIEL" msg workspace-set-layout dwindle > /dev/null
 expect_slots 14=green 36=yellow 58=bar
+
+"$UMBRIEL" msg workspace-set-layout scrolling > /dev/null
+expect_slots 14=green 36=yellow 58=blue
 
 # A rule keeping only close, with its own bar and close colors, replaces the configured ones on reload.
 cat >> "$UMBRIEL_CONFIG" <<'EOF'
@@ -119,4 +125,4 @@ EOF
 "$UMBRIEL" msg config-reload > /dev/null
 expect_slots 14=yellow 36=blue
 
-echo "the minimize button minimizes a floating window, tiled bars omit it, and title bar rules apply live"
+echo "the minimize button works in floating and scrolling tiled bars, dwindle omits it, and title bar rules apply live"
