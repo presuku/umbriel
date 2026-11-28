@@ -1170,9 +1170,17 @@ namespace umbriel {
       m_shortcutsDirty = false;
       updateShortcutAssignments();
     }
+    const double barGapScale = 1.0 - std::clamp(m_progress, 0.0, 1.0);
     {
       const SceneUpdateBatch batch(m_server->scene());
       for (const auto& state : m_outputs) {
+        if (WorkspaceGroup* group = state->output->workspaceGroup()) {
+          for (size_t i = 0; i < group->workspaceCount(); ++i) {
+            if (Workspace* workspace = group->workspaceAt(i)) {
+              workspace->setBarGapScale(barGapScale);
+            }
+          }
+        }
         layoutOutput(*state);
       }
       // Pinned windows get no card: the real ones fade over the filmstrip instead of blinking at either end.
@@ -2262,6 +2270,13 @@ namespace umbriel {
     clearMiddlePress();
     hideDropHint();
     for (const auto& state : m_outputs) {
+      if (WorkspaceGroup* group = state->output->workspaceGroup()) {
+        for (size_t i = 0; i < group->workspaceCount(); ++i) {
+          if (Workspace* workspace = group->workspaceAt(i)) {
+            workspace->setBarGapScale(1.0);
+          }
+        }
+      }
       clearDesktop(*state);
       for (const auto& card : state->cards) {
         destroyCard(card.get());

@@ -1183,6 +1183,34 @@ namespace umbriel {
     }
   }
 
+  void Workspace::setBarGapScale(double scale) {
+    ScrollingLayout* scrolling = scrollingLayout();
+    if (scrolling == nullptr || std::abs(scrolling->barGapScale() - scale) < 1e-6) {
+      return;
+    }
+    scrolling->setBarGapScale(scale);
+    if (layoutMotionActive() || m_group == nullptr || m_group->output() == nullptr) {
+      return;
+    }
+    const wlr_box tiled = tiledArea();
+    if (tiled.width <= 0 || tiled.height <= 0) {
+      return;
+    }
+    syncScrollingExclusiveInsets();
+    m_layout->arrange(tiled);
+    for (View* view : m_views) {
+      if (view == nullptr
+          || !view->mapped()
+          || !view->tiled()
+          || view->layoutFullscreen()
+          || view->tiledOpeningActive()
+          || m_layout->columnOf(view) < 0) {
+        continue;
+      }
+      view->presentTiledBox(presentedTiledBox(view));
+    }
+  }
+
   int Workspace::scrollViewportExtent() const {
     const wlr_box usable = tiledArea();
     const int extent = scrollingVertical() ? usable.height : usable.width;

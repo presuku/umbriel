@@ -869,6 +869,44 @@ UMBRIEL_TEST(aFullscreenColumnReservesExclusiveInsetsWhileMaximizedToEdgesDoesNo
   CHECK_EQ(rightBox.x, outputWidth + fixture.config.totalGap);
 }
 
+UMBRIEL_TEST(barGapShiftClearsLeftAndRightBarsAtColumnBoundaries) {
+  Fixture fixture;
+  fixture.layout.setExclusiveInsets({.left = 48, .right = 32});
+  fixture.addColumns(3);
+  CHECK(fixture.layout.setWidthFraction(0, 0.5));
+  CHECK(fixture.layout.setWidthFraction(1, 0.5));
+  CHECK(fixture.layout.setWidthFraction(2, 0.5));
+
+  const wlr_box usable{
+      .x = 48,
+      .y = 0,
+      .width = kUsable.width,
+      .height = kUsable.height,
+  };
+  const int outputWidth = 48 + usable.width + 32;
+
+  // Focus column 1 at the left edge (center_underfull_strip = false, width = 1.0): column 0 clears the left bar
+  // [0, 48], and column 2 clears the right bar [usable.x + usable.width, outputWidth].
+  CHECK(fixture.layout.setWidthFraction(1, 1.0));
+  fixture.layout.snapVisible(1, kViewport);
+  fixture.layout.arrange(usable);
+  const wlr_box leftNeighbor = fixture.layout.targetBox(stub(0));
+  const wlr_box focusedLeft = fixture.layout.targetBox(stub(1));
+  const wlr_box rightCol = fixture.layout.targetBox(stub(2));
+  CHECK_EQ(focusedLeft.x, usable.x + fixture.config.edgePad);
+  CHECK(leftNeighbor.x + leftNeighbor.width <= 0);
+  CHECK(rightCol.x >= outputWidth);
+
+  // Scaling barGapScale down to 0 (as during overview) restores normal column gaps.
+  fixture.layout.setBarGapScale(0.0);
+  fixture.layout.arrange(usable);
+  const wlr_box overviewLeft = fixture.layout.targetBox(stub(0));
+  const wlr_box overviewMid = fixture.layout.targetBox(stub(1));
+  const wlr_box overviewRight = fixture.layout.targetBox(stub(2));
+  CHECK_EQ(overviewMid.x - (overviewLeft.x + overviewLeft.width), fixture.config.totalGap);
+  CHECK_EQ(overviewRight.x - (overviewMid.x + overviewMid.width), fixture.config.totalGap);
+}
+
 UMBRIEL_TEST(preservedFullWidthSurvivesEdgeMaximizeToggle) {
   Fixture fixture;
   fixture.addColumns(1);
