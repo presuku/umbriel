@@ -333,6 +333,10 @@ namespace umbriel {
 
   bool View::allowsShortcutsInhibit() { return resolvedRules().allowShortcutsInhibit.value_or(true); }
 
+  HotEdgeMask View::allowedHotEdgesInFullscreen() {
+    return resolvedRules().allowHotEdgesInFullscreen.value_or(HotEdgeMask::None);
+  }
+
   std::optional<bool> View::tearingRuleOverride() { return resolvedRules().allowTearing; }
 
   bool View::borderUnfocused() { return resolvedRules().borderUnfocused.value_or(config().effects.borderUnfocused); }

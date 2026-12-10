@@ -51,6 +51,51 @@ namespace umbriel {
       const double windowFactor = touchpad && view != nullptr ? view->touchpadScrollFactor() : 1.0;
       return windowFactor * (factor ? (vertical ? factor->vertical : factor->horizontal).value_or(1.0) : 1.0);
     }
+
+    // Directional focus walks the layout from the focused window, so it finds no neighbor while a floating window has
+    // focus.
+    bool isDirectionalFocusAction(KeybindAction action) {
+      switch (action) {
+      case KeybindAction::WindowFocusLeft:
+      case KeybindAction::WindowFocusRight:
+      case KeybindAction::WindowFocusUp:
+      case KeybindAction::WindowFocusDown:
+      case KeybindAction::WindowFocusOrOutputLeft:
+      case KeybindAction::WindowFocusOrOutputRight:
+      case KeybindAction::WindowFocusOrOutputUp:
+      case KeybindAction::WindowFocusOrOutputDown:
+      case KeybindAction::WindowFocusOrWorkspaceUp:
+      case KeybindAction::WindowFocusOrWorkspaceDown:
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    // The most recently focused tiled window on the workspace a floating window shows on, so a hot-edge wheel can
+    // step through the layout from it. Null when the focused window is not floating or no tiled window is there.
+    View* tiledFocusOrigin(Server& server, View* focused) {
+      if (focused == nullptr || !focused->mapped() || !focused->floating()) {
+        return nullptr;
+      }
+      Workspace* workspace = focused->workspace();
+      if (workspace == nullptr || workspace->scratchpad() || !workspace->attached()) {
+        return nullptr;
+      }
+      workspace = workspace->group()->active();
+      for (const auto& entry : server.registry().placementRoots()) {
+        View* view = entry.get();
+        if (view != focused
+            && view->mapped()
+            && view->tiled()
+            && !view->minimized()
+            && view->workspace() == workspace
+            && workspace->layout().columnOf(view) >= 0) {
+          return view;
+        }
+      }
+      return nullptr;
+    }
   } // namespace
 
   namespace cursor_detail {
@@ -477,6 +522,82 @@ namespace umbriel {
       *cornerIndex = index;
     }
     return &*corner.action;
+  }
+
+  const Keybind* Cursor::hotEdgeAction(WheelDirection direction) const {
+    const Config::HotEdges& configured = config().hotEdges;
+    if (!isPassthrough()
+        || m_server->sessionLocked()
+        || m_server->exclusiveKeyboardLayer() != nullptr
+        || m_activeConstraint != nullptr) {
+      return nullptr;
+    }
+    wlr_seat* seat = m_server->seat()->wlr();
+    if (seat->drag != nullptr || seat->pointer_state.button_count != 0 || wlr_seat_pointer_has_grab(seat)) {
+      return nullptr;
+    }
+
+    wlr_output* output = wlr_output_layout_output_at(m_server->outputLayout(), m_cursor->x, m_cursor->y);
+    if (output == nullptr) {
+      return nullptr;
+    }
+    wlr_box box{};
+    wlr_output_layout_get_box(m_server->outputLayout(), output, &box);
+
+    auto actionFor = [direction](const Config::HotEdge& edge) -> const Keybind* {
+      switch (direction) {
+      case WheelDirection::Up:
+        return edge.wheelUp ? &*edge.wheelUp : nullptr;
+      case WheelDirection::Down:
+        return edge.wheelDown ? &*edge.wheelDown : nullptr;
+      case WheelDirection::Left:
+        return edge.wheelLeft ? &*edge.wheelLeft : nullptr;
+      case WheelDirection::Right:
+        return edge.wheelRight ? &*edge.wheelRight : nullptr;
+      case WheelDirection::None:
+        return nullptr;
+      }
+      return nullptr;
+    };
+
+    const Output* umbrielOutput = m_server->outputFromWlr(output);
+    View* focused = View::fromSurface(seat->keyboard_state.focused_surface);
+    if (umbrielOutput != nullptr && (focused == nullptr || focused->currentOutput() != umbrielOutput)) {
+      const WorkspaceGroup* group = umbrielOutput->workspaceGroup();
+      const Workspace* workspace = group != nullptr ? group->active() : nullptr;
+      focused = workspace != nullptr ? workspace->focusedView() : nullptr;
+    }
+    const bool fullscreenFocused = focused != nullptr
+        && focused->mapped()
+        && focused->onActiveWorkspace()
+        && focused->currentOutput() == umbrielOutput
+        && (focused->layoutFullscreen() || focused->currentFullscreen());
+    const uint8_t allowedFullscreenEdges =
+        fullscreenFocused ? static_cast<uint8_t>(focused->allowedHotEdgesInFullscreen()) : 0U;
+
+    for (size_t i = 0; i < configured.edges.size(); ++i) {
+      const Config::HotEdge& edge = configured.edges[i];
+      if (!edge.enabled) {
+        continue;
+      }
+      if (fullscreenFocused && (allowedFullscreenEdges & (1U << i)) == 0) {
+        continue;
+      }
+      const Keybind* action = actionFor(edge);
+      if (action == nullptr) {
+        continue;
+      }
+      const bool verticalEdge = i < 2;
+      const double extent = std::min(static_cast<double>(edge.size), (verticalEdge ? box.height : box.width) / 2.0);
+      const bool hit = (i == 0 && m_cursor->y < box.y + extent)
+          || (i == 1 && m_cursor->y >= box.y + box.height - extent)
+          || (i == 2 && m_cursor->x < box.x + extent)
+          || (i == 3 && m_cursor->x >= box.x + box.width - extent);
+      if (hit) {
+        return action;
+      }
+    }
+    return nullptr;
   }
 
   void Cursor::cancelHotCorner() {
@@ -1320,8 +1441,10 @@ namespace umbriel {
     }
 
     const int orientation = isVertical ? 0 : 1;
-    // An unmodified wheel over a tab bar steps through its tabs.
-    if (!armed && effective == 0 && scrollTabBar(event, orientation)) {
+    // An unmodified wheel over a tab bar steps through its tabs; in an active hot edge it runs the edge action.
+    if (!armed
+        && effective == 0
+        && (scrollTabBar(event, orientation) || scrollHotEdge(event, orientation, isVertical, eventDir))) {
       return;
     }
     if (!armed) {
@@ -1378,6 +1501,41 @@ namespace umbriel {
       accumulated -= direction;
       if (View* target = workspace->tabs().stepFrom(hit->tab, direction)) {
         m_server->focusView(target, FocusReason::PointerPress);
+      }
+    }
+    return true;
+  }
+
+  bool Cursor::scrollHotEdge(
+      const wlr_pointer_axis_event* event, int orientation, bool isVertical, WheelDirection eventDir
+  ) {
+    if (hotEdgeAction(eventDir) == nullptr) {
+      return false;
+    }
+    double& accumulated = m_wheelAccum[orientation];
+    accumulated +=
+        event->delta_discrete != 0 ? static_cast<double>(event->delta_discrete) / 120.0 : event->delta / 15.0;
+    while (std::abs(accumulated) >= 1.0) {
+      const WheelDirection direction = isVertical ? (accumulated < 0 ? WheelDirection::Up : WheelDirection::Down)
+                                                  : (accumulated < 0 ? WheelDirection::Left : WheelDirection::Right);
+      accumulated -= std::copysign(1.0, accumulated);
+      if (const Keybind* action = hotEdgeAction(direction)) {
+        updatePointerOutput();
+        Keybind triggered = *action;
+        // From a floating window, step from the last tiled window instead, and keep the floating focus on failure.
+        View* floating = nullptr;
+        if (isDirectionalFocusAction(triggered.action)) {
+          View* focused = View::fromSurface(m_server->seat()->wlr()->keyboard_state.focused_surface);
+          if (View* origin = tiledFocusOrigin(*m_server, focused)) {
+            floating = focused;
+            m_server->focusView(origin, FocusReason::Directional);
+          }
+        }
+        if (m_server->executeAction(triggered)) {
+          updateDropTarget();
+        } else if (floating != nullptr) {
+          m_server->focusView(floating, FocusReason::Directional);
+        }
       }
     }
     return true;
