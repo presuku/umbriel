@@ -162,6 +162,48 @@ namespace umbriel {
       );
     }
 
+    const registry::Choices<HotEdgeMask>& hotEdgeMasks() {
+      static const registry::Choices<HotEdgeMask> choices{
+          {.name = "top", .value = HotEdgeMask::Top},   {.name = "bottom", .value = HotEdgeMask::Bottom},
+          {.name = "left", .value = HotEdgeMask::Left}, {.name = "right", .value = HotEdgeMask::Right},
+          {.name = "all", .value = HotEdgeMask::All},
+      };
+      return choices;
+    }
+
+    // A string names one edge (or "all"); an array combines several, and an empty array disables all edges.
+    std::optional<HotEdgeMask> parseHotEdgeMask(const toml::node& node, const std::string& path) {
+      const std::string expected = registry::quotedList(registry::choiceNames(hotEdgeMasks()));
+      const auto find = [](std::string_view token) -> std::optional<HotEdgeMask> {
+        const auto& choices = hotEdgeMasks();
+        const auto found = std::ranges::find(choices, token, &registry::Choice<HotEdgeMask>::name);
+        return found == choices.end() ? std::nullopt : std::optional(found->value);
+      };
+      if (const auto* value = node.as_string()) {
+        const std::optional<HotEdgeMask> mask = find(value->get());
+        if (!mask) {
+          warnAt(node.source(), R"(ignoring {} "{}" (expected {}))", path, value->get(), expected);
+        }
+        return mask;
+      }
+      const auto* array = node.as_array();
+      if (array == nullptr) {
+        warnAt(node.source(), "ignoring {} (expected a string or an array of strings, each {})", path, expected);
+        return std::nullopt;
+      }
+      auto combined = static_cast<uint8_t>(HotEdgeMask::None);
+      for (const toml::node& entry : *array) {
+        const auto* value = entry.as_string();
+        const std::optional<HotEdgeMask> mask = value != nullptr ? find(value->get()) : std::nullopt;
+        if (!mask) {
+          warnAt(entry.source(), "ignoring {} entry (expected {})", path, expected);
+          continue;
+        }
+        combined |= static_cast<uint8_t>(*mask);
+      }
+      return static_cast<HotEdgeMask>(combined);
+    }
+
     const registry::Fields<WindowRule>& windowRuleFields() {
       using registry::boolean;
       using registry::color;
@@ -243,6 +285,15 @@ namespace umbriel {
           boolean("confine_pointer", &W::confinePointer),
           real("touchpad_scroll_factor", 0.1, 10.0, &W::touchpadScrollFactor),
           boolean("allow_shortcuts_inhibit", &W::allowShortcutsInhibit),
+          registry::custom<W>(
+              "allow_hot_edges_in_fullscreen",
+              registry::KeyDescription("enum_or_array").withValues(registry::choiceNames(hotEdgeMasks())),
+              [](const toml::node& node, const std::string& path, W& target, registry::ReadContext&) {
+                if (const auto mask = parseHotEdgeMask(node, path)) {
+                  target.allowHotEdgesInFullscreen = mask;
+                }
+              }
+          ),
           boolean("background_render", &W::backgroundRender),
           boolean("block_capture", &W::blockCapture),
           boolean("tearing", &W::allowTearing),

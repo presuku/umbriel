@@ -182,6 +182,7 @@ namespace umbriel {
     bool confinePointer();
     double touchpadScrollFactor();
     bool allowsShortcutsInhibit();
+    HotEdgeMask allowedHotEdgesInFullscreen();
     // A `background_render` rule applies: while hidden, the window stays unsuspended and gets frame callbacks at its
     // output's refresh rate.
     bool backgroundRender() const { return m_backgroundRender; }

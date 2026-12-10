@@ -33,6 +33,7 @@ namespace umbriel {
   class Server;
   class View;
   class Workspace;
+  enum class WheelDirection;
   struct Keybind;
   struct ResizeGrab;
 
@@ -318,6 +319,8 @@ namespace umbriel {
     // Step through the tabs of the bar under the pointer by the wheel's notches. False when no bar that takes the
     // wheel is there.
     bool scrollTabBar(const wlr_pointer_axis_event* event, int orientation);
+    // Run the configured hot-edge wheel action when the pointer sits in an active output edge.
+    bool scrollHotEdge(const wlr_pointer_axis_event* event, int orientation, bool isVertical, WheelDirection eventDir);
     void handleFrame();
     void handleConstraintDestroy();
     void handleTouchDown(void* data);
@@ -441,6 +444,7 @@ namespace umbriel {
     void updateHotCorner();
     void cancelHotCorner();
     const Keybind* hotCornerAction(size_t* index = nullptr) const;
+    const Keybind* hotEdgeAction(WheelDirection direction) const;
     static int onHotCornerTimer(void* data);
     bool tiledMoveDragActive() const;
     // What the edge auto-scroll may move right now (input.drag_edge_scroll drives both sinks from one

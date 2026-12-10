@@ -1215,6 +1215,78 @@ UMBRIEL_TEST(hotCornersLoadActionsAndValidate) {
   CHECK(containsDiagnostic(store, "hot_corners.top_right.delay_ms = -1"));
 }
 
+UMBRIEL_TEST(hotEdgesLoadActionsAndValidate) {
+  const TempConfig file;
+  ConfigStore& store = umbriel::configStore();
+  store.setRootPath(file.path(), true);
+
+  file.write(
+      "[hot_edges.top]\nenabled = true\nsize = 6\nwheel_up = \"window-focus-left\"\nwheel_down = "
+      "\"window-focus-right\"\n"
+      "[hot_edges.right]\nenabled = true\nwheel_left = \"workspace-previous\"\nwheel_right = \"workspace-next\"\n"
+  );
+  CHECK(store.reload().success);
+  CHECK(store.config().hotEdges.edges[0].enabled);
+  CHECK_EQ(store.config().hotEdges.edges[0].size, 6);
+  CHECK(store.config().hotEdges.edges[0].wheelUp.has_value());
+  CHECK(
+      store.config().hotEdges.edges[0].wheelUp
+      && store.config().hotEdges.edges[0].wheelUp->action == umbriel::KeybindAction::WindowFocusLeft
+      && store.config().hotEdges.edges[0].wheelUp->wheel == umbriel::WheelDirection::Up
+  );
+  CHECK(
+      store.config().hotEdges.edges[0].wheelDown
+      && store.config().hotEdges.edges[0].wheelDown->action == umbriel::KeybindAction::WindowFocusRight
+      && store.config().hotEdges.edges[0].wheelDown->wheel == umbriel::WheelDirection::Down
+  );
+  CHECK(!store.config().hotEdges.edges[1].enabled);
+  CHECK(!store.config().hotEdges.edges[2].enabled);
+  CHECK(store.config().hotEdges.edges[3].enabled);
+  CHECK_EQ(store.config().hotEdges.edges[3].size, 8);
+  CHECK(
+      store.config().hotEdges.edges[3].wheelLeft
+      && store.config().hotEdges.edges[3].wheelLeft->action == umbriel::KeybindAction::WorkspacePrevious
+      && store.config().hotEdges.edges[3].wheelLeft->wheel == umbriel::WheelDirection::Left
+  );
+  CHECK(
+      store.config().hotEdges.edges[3].wheelRight
+      && store.config().hotEdges.edges[3].wheelRight->action == umbriel::KeybindAction::WorkspaceNext
+      && store.config().hotEdges.edges[3].wheelRight->wheel == umbriel::WheelDirection::Right
+  );
+
+  file.write("[hot_edges.bottom]\nenabled = true\nsize = 0\nwheel_up = \"not-an-action\"\n");
+  CHECK(store.reload().success);
+  CHECK_EQ(store.config().hotEdges.edges[1].size, 1);
+  CHECK(!store.config().hotEdges.edges[1].wheelUp.has_value());
+  CHECK(containsDiagnostic(store, "invalid hot_edges.bottom.wheel_up \"not-an-action\""));
+  CHECK(containsDiagnostic(store, "hot_edges.bottom.size = 0"));
+
+  file.write(
+      "[[window_rule]]\nmatch.title = \"^a$\"\nallow_hot_edges_in_fullscreen = \"all\"\n"
+      "[[window_rule]]\nmatch.title = \"^b$\"\nallow_hot_edges_in_fullscreen = \"top\"\n"
+      "[[window_rule]]\nmatch.title = \"^c$\"\nallow_hot_edges_in_fullscreen = [\"top\", \"left\"]\n"
+      "[[window_rule]]\nmatch.title = \"^d$\"\nallow_hot_edges_in_fullscreen = []\n"
+      "[[window_rule]]\nmatch.title = \"^e$\"\nallow_hot_edges_in_fullscreen = \"none\"\n"
+      "[[window_rule]]\nmatch.title = \"^f$\"\nallow_hot_edges_in_fullscreen = true\n"
+  );
+  CHECK(store.reload().success);
+  CHECK_EQ(store.config().windowRules.size(), 6U);
+  CHECK(store.config().windowRules[0].allowHotEdgesInFullscreen == umbriel::HotEdgeMask::All);
+  CHECK(store.config().windowRules[1].allowHotEdgesInFullscreen == umbriel::HotEdgeMask::Top);
+  CHECK(
+      store.config().windowRules[2].allowHotEdgesInFullscreen
+      && static_cast<uint8_t>(*store.config().windowRules[2].allowHotEdgesInFullscreen)
+          == (static_cast<uint8_t>(umbriel::HotEdgeMask::Top) | static_cast<uint8_t>(umbriel::HotEdgeMask::Left))
+  );
+  CHECK(store.config().windowRules[3].allowHotEdgesInFullscreen == umbriel::HotEdgeMask::None);
+  CHECK(!store.config().windowRules[4].allowHotEdgesInFullscreen.has_value());
+  CHECK(!store.config().windowRules[5].allowHotEdgesInFullscreen.has_value());
+  CHECK(containsDiagnostic(store, "ignoring window_rule[4].allow_hot_edges_in_fullscreen \"none\""));
+  CHECK(
+      containsDiagnostic(store, "ignoring window_rule[5].allow_hot_edges_in_fullscreen (expected a string or an array")
+  );
+}
+
 UMBRIEL_TEST(implicitScratchpadHotCornersAcceptOnlyTheDefaultTarget) {
   const TempConfig file;
   ConfigStore& store = umbriel::configStore();

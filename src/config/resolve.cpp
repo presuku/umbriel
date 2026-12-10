@@ -386,6 +386,9 @@ namespace umbriel {
       if (rule.allowShortcutsInhibit) {
         resolved.allowShortcutsInhibit = rule.allowShortcutsInhibit;
       }
+      if (rule.allowHotEdgesInFullscreen) {
+        resolved.allowHotEdgesInFullscreen = rule.allowHotEdgesInFullscreen;
+      }
       if (rule.blockCapture) {
         resolved.blockCapture = rule.blockCapture;
       }

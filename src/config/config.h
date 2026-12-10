@@ -540,6 +540,15 @@ namespace umbriel {
     bool operator==(const RegexPatterns& other) const { return patterns == other.patterns; }
   };
 
+  enum class HotEdgeMask : uint8_t {
+    None = 0,
+    Top = 1 << 0,
+    Bottom = 1 << 1,
+    Left = 1 << 2,
+    Right = 1 << 3,
+    All = Top | Bottom | Left | Right,
+  };
+
   struct WindowRule {
     RegexPatterns appIdPatterns;
     RegexPatterns titlePatterns;
@@ -589,6 +598,8 @@ namespace umbriel {
     std::optional<double> touchpadScrollFactor;
     // Whether matching windows may activate client-requested keyboard shortcut inhibition (true by default).
     std::optional<bool> allowShortcutsInhibit;
+    // Which hot_edges remain active while a matching window is fullscreen (none by default).
+    std::optional<HotEdgeMask> allowHotEdgesInFullscreen;
     // Keep a hidden window unsuspended and pace its frame callbacks at its output's refresh rate, for clients whose
     // non-rendering work stalls without them.
     std::optional<bool> backgroundRender;
@@ -696,6 +707,7 @@ namespace umbriel {
           && confinePointer == other.confinePointer
           && touchpadScrollFactor == other.touchpadScrollFactor
           && allowShortcutsInhibit == other.allowShortcutsInhibit
+          && allowHotEdgesInFullscreen == other.allowHotEdgesInFullscreen
           && backgroundRender == other.backgroundRender
           && blockCapture == other.blockCapture
           && vrr == other.vrr
@@ -776,6 +788,7 @@ namespace umbriel {
     std::optional<bool> confinePointer;
     std::optional<double> touchpadScrollFactor;
     std::optional<bool> allowShortcutsInhibit;
+    std::optional<HotEdgeMask> allowHotEdgesInFullscreen;
     std::optional<bool> backgroundRender;
     std::optional<bool> blockCapture;
     std::optional<VrrMode> vrr;
@@ -1271,6 +1284,22 @@ namespace umbriel {
       std::array<HotCorner, 4> corners;
       bool operator==(const HotCorners&) const = default;
     } hotCorners;
+
+    struct HotEdge {
+      bool enabled = false;
+      int size = 8;
+      std::optional<Keybind> wheelUp;
+      std::optional<Keybind> wheelDown;
+      std::optional<Keybind> wheelLeft;
+      std::optional<Keybind> wheelRight;
+      bool operator==(const HotEdge&) const = default;
+    };
+
+    struct HotEdges {
+      // Edges are ordered top, bottom, left, right.
+      std::array<HotEdge, 4> edges;
+      bool operator==(const HotEdges&) const = default;
+    } hotEdges;
 
     struct Layout {
       LayoutMode mode = LayoutMode::Scrolling;

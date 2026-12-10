@@ -321,6 +321,45 @@ namespace umbriel {
       return fields;
     }
 
+    const registry::Fields<Config::HotEdges>& hotEdgeFields() {
+      using Edges = Config::HotEdges;
+      using Edge = Config::HotEdge;
+      auto wheelAction = [](std::string_view key, std::optional<Keybind> Edge::* member, WheelDirection direction) {
+        return registry::custom<Edge>(
+            key, registry::KeyDescription("string").withFormat("action"),
+            [member,
+             direction](const toml::node& node, const std::string& path, Edge& target, registry::ReadContext& context) {
+              if (auto bind = parseActionKey(node, path, context.loaded)) {
+                bind->wheel = direction;
+                target.*member = std::move(*bind);
+              }
+            }
+        );
+      };
+      static const registry::Fields<Edge> edge{
+          registry::boolean("enabled", &Edge::enabled),
+          registry::integer("size", 1, 128, &Edge::size),
+          wheelAction("wheel_up", &Edge::wheelUp, WheelDirection::Up),
+          wheelAction("wheel_down", &Edge::wheelDown, WheelDirection::Down),
+          wheelAction("wheel_left", &Edge::wheelLeft, WheelDirection::Left),
+          wheelAction("wheel_right", &Edge::wheelRight, WheelDirection::Right),
+      };
+      // Edges are ordered top, bottom, left, right.
+      static const registry::Fields<Edges> fields{
+          registry::table<Edges>(
+              "top", [](auto& e) -> auto& { return e.edges[0]; }, edge
+          ),
+          registry::table<Edges>(
+              "bottom", [](auto& e) -> auto& { return e.edges[1]; }, edge
+          ),
+          registry::table<Edges>(
+              "left", [](auto& e) -> auto& { return e.edges[2]; }, edge
+          ),
+          registry::table<Edges>("right", [](auto& e) -> auto& { return e.edges[3]; }, edge),
+      };
+      return fields;
+    }
+
     const registry::Fields<Config::Workspaces>& workspaceSettingFields() {
       using W = Config::Workspaces;
       static const registry::Fields<W> fields{
@@ -467,6 +506,8 @@ namespace umbriel {
   registry::Field<Config> hotCornersTable() {
     return registry::table("hot_corners", &Config::hotCorners, hotCornerFields());
   }
+
+  registry::Field<Config> hotEdgesTable() { return registry::table("hot_edges", &Config::hotEdges, hotEdgeFields()); }
 
   registry::Field<Config> generalTable() { return registry::table("general", &Config::general, generalFields()); }
 
